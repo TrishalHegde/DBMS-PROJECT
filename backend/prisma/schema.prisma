@@ -1,0 +1,141 @@
+// EcoSync – Prisma Schema
+// Maps to PostgreSQL schema with triggers and constraints
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CreditStatus {
+  AVAILABLE
+  SOLD
+  RETIRED
+}
+
+enum OrgType {
+  BUYER
+  SELLER
+  BOTH
+}
+
+enum UserRole {
+  ADMIN
+  ORG_MANAGER
+  TRADER
+}
+
+model Organization {
+  orgId         String   @id @default(uuid()) @map("org_id") @db.Uuid
+  name          String   @unique @db.VarChar(255)
+  type          OrgType  @default(BOTH)
+  walletBalance Decimal  @default(0.00) @map("wallet_balance") @db.Decimal(18, 2)
+  isDeleted     Boolean  @default(false) @map("is_deleted")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  users           User[]
+  projects        OffsetProject[]
+  ownedCredits    CarbonCredit[]  @relation("CreditOwner")
+  salesAsSeller   TradeLedger[]   @relation("Seller")
+  salesAsBuyer    TradeLedger[]   @relation("Buyer")
+
+  @@map("organization")
+}
+
+model User {
+  userId       String   @id @default(uuid()) @map("user_id") @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  name         String   @db.VarChar(255)
+  role         UserRole @default(TRADER)
+  orgId        String   @map("org_id") @db.Uuid
+  isDeleted    Boolean  @default(false) @map("is_deleted")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  organization Organization @relation(fields: [orgId], references: [orgId])
+
+  @@map("app_user")
+}
+
+model OffsetProject {
+  projectId String   @id @default(uuid()) @map("project_id") @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  name      String   @db.VarChar(255)
+  location  String   @db.VarChar(255)
+  method    String   @db.VarChar(255)
+  capacity  Int
+  isDeleted Boolean  @default(false) @map("is_deleted")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  organization     Organization      @relation(fields: [orgId], references: [orgId])
+  credits          CarbonCredit[]
+  verificationLogs VerificationLog[]
+
+  @@map("offset_project")
+}
+
+model CarbonCredit {
+  creditId     String       @id @default(uuid()) @map("credit_id") @db.Uuid
+  projectId    String       @map("project_id") @db.Uuid
+  serialNumber String       @unique @map("serial_number") @db.VarChar(50)
+  issueDate    DateTime     @default(now()) @map("issue_date") @db.Date
+  expiryDate   DateTime     @map("expiry_date") @db.Date
+  status       CreditStatus @default(AVAILABLE)
+  price        Decimal      @db.Decimal(18, 2)
+  ownerOrgId   String       @map("owner_org_id") @db.Uuid
+  isDeleted    Boolean      @default(false) @map("is_deleted")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  project  OffsetProject @relation(fields: [projectId], references: [projectId])
+  owner    Organization  @relation("CreditOwner", fields: [ownerOrgId], references: [orgId])
+  trades   TradeLedger[]
+
+  @@map("carbon_credit")
+}
+
+model TradeLedger {
+  tradeId   String   @id @default(uuid()) @map("trade_id") @db.Uuid
+  sellerId  String   @map("seller_id") @db.Uuid
+  buyerId   String   @map("buyer_id") @db.Uuid
+  creditId  String   @map("credit_id") @db.Uuid
+  price     Decimal  @db.Decimal(18, 2)
+  timestamp DateTime @default(now()) @db.Timestamptz()
+
+  seller Organization @relation("Seller", fields: [sellerId], references: [orgId])
+  buyer  Organization @relation("Buyer", fields: [buyerId], references: [orgId])
+  credit CarbonCredit @relation(fields: [creditId], references: [creditId])
+
+  @@map("trade_ledger")
+}
+
+model VerificationLog {
+  logId      String   @id @default(uuid()) @map("log_id") @db.Uuid
+  projectId  String   @map("project_id") @db.Uuid
+  verifiedBy String   @map("verified_by") @db.VarChar(255)
+  status     String   @default("VERIFIED") @db.VarChar(50)
+  notes      String?  @db.Text
+  date       DateTime @default(now()) @db.Timestamptz()
+
+  project OffsetProject @relation(fields: [projectId], references: [projectId])
+
+  @@map("verification_log")
+}
+
+model AuditLog {
+  auditId     String   @id @default(uuid()) @map("audit_id") @db.Uuid
+  tableName   String   @map("table_name") @db.VarChar(100)
+  recordId    String   @map("record_id") @db.Uuid
+  action      String   @db.VarChar(20)
+  oldValues   Json?    @map("old_values")
+  newValues   Json?    @map("new_values")
+  performedBy String?  @map("performed_by") @db.VarChar(255)
+  timestamp   DateTime @default(now()) @db.Timestamptz()
+
+  @@map("audit_log")
+}

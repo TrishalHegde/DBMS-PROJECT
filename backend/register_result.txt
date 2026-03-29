@@ -1,0 +1,2 @@
+STATUS: 500
+BODY: {"error":"\nInvalid `tx.organization.create()` invocation in\nC:\\dbms\\backend\\src\\controllers\\authController.js:28:37\n\n  25 if (existingOrg) {\n  26   org = existingOrg;\n  27 } else {\n→ 28   org = await tx.organization.create(\nNull constraint violation on the (not available)"}
